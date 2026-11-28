@@ -25,13 +25,7 @@ jobs:
         working-directory: backend
         env:
           DATABASE_URL: $ {{ secrets.DATABASE_URL }}
-          MAIN_ADMIN_EMAIL: $
-{{ secrets.MAIN_ADMIN_EMAIL }}
-          MAIN_ADMIN_EMAIL: $
-{{ secrets.MAIN_ADMIN_EMAIL }}
-          
-
-  
-
+          MAIN_ADMIN_EMAIL: ${{ secrets.MAIN_ADMIN_EMAIL }}
+          MAIN_ADMIN_PASSWORD: ${{ secrets.MAIN_ADMIN_PASSWORD }}
           
                      
