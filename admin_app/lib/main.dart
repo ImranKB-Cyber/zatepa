@@ -4,7 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:8080');
+const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://zatepa.onrender.com');
 const green = Color(0xFF1E8E3E), yellow = Color(0xFFF9B800);
 
 class Api {
