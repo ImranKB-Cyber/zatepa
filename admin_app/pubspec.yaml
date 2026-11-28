@@ -1,0 +1,23 @@
+name: zatepa_admin
+description: ZATEPA admin and delivery app
+publish_to: none
+version: 1.0.0+1
+environment: { sdk: '>=3.3.0 <4.0.0' }
+dependencies:
+  flutter: { sdk: flutter }
+  http: ^1.2.2
+  shared_preferences: ^2.3.2
+  google_fonts: ^6.2.1
+  firebase_core: ^3.6.0
+  firebase_messaging: ^15.1.3
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/
+  # Add your Google Sans Flex files to assets/fonts/ then uncomment:
+  # fonts:
+  #   - family: GoogleSansFlex
+  #     fonts:
+  #       - asset: assets/fonts/GoogleSansFlex-Regular.ttf
+  #       - asset: assets/fonts/GoogleSansFlex-Bold.ttf
+  #         weight: 700

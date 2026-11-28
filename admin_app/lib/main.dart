@@ -1,0 +1,232 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:8080');
+const green = Color(0xFF1E8E3E), yellow = Color(0xFFF9B800);
+
+class Api {
+  static String? token; static String? role; static bool isMain = false;
+  static Future<dynamic> call(String m, String path, [Map? body]) async {
+    final r = await http.Request(m, Uri.parse('$apiUrl$path'))
+      ..headers.addAll({'Content-Type': 'application/json', if (token != null) 'Authorization': 'Bearer $token'})
+      ..body = body == null ? '' : jsonEncode(body);
+    final res = await http.Response.fromStream(await r.send());
+    final data = res.body.isEmpty ? null : jsonDecode(res.body);
+    if (res.statusCode >= 400) throw (data is Map && data['error'] != null) ? data['error'] : 'Kuna tatizo, jaribu tena';
+    return data;
+  }
+}
+
+void main() => runApp(const ZatepaAdmin());
+
+class ZatepaAdmin extends StatelessWidget {
+  const ZatepaAdmin({super.key});
+  @override
+  Widget build(BuildContext c) => MaterialApp(
+    title: 'ZATEPA', debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true, scaffoldBackgroundColor: Colors.white,
+      colorScheme: ColorScheme.fromSeed(seedColor: green, primary: green, secondary: yellow, surface: Colors.white),
+      // fontFamily: 'GoogleSansFlex',  // enable after adding font files
+      elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(
+        backgroundColor: green, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52), shape: const StadiumBorder())),
+      inputDecorationTheme: InputDecorationTheme(border: OutlineInputBorder(borderRadius: BorderRadius.circular(28))),
+    ),
+    home: const Splash());
+}
+
+class Splash extends StatefulWidget { const Splash({super.key}); @override State<Splash> createState() => _S(); }
+class _S extends State<Splash> with SingleTickerProviderStateMixin {
+  late final AnimationController a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..forward();
+  @override void initState() { super.initState(); _go(); }
+  Future<void> _go() async {
+    final p = await SharedPreferences.getInstance();
+    await Future.delayed(const Duration(milliseconds: 1800));
+    Api.token = p.getString('token'); Api.role = p.getString('role'); Api.isMain = p.getBool('main') ?? false;
+    if (!mounted) return;
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => Api.token == null ? const Login()
+      : Api.role == 'delivery' ? const DeliveryHome() : const AdminHome()));
+  }
+  @override Widget build(BuildContext c) => Scaffold(body: Center(child: FadeTransition(opacity: a,
+    child: ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Image.asset('assets/logo.png', width: 110, errorBuilder: (_, __, ___) => const Icon(Icons.local_shipping, size: 90, color: green)),
+        const SizedBox(height: 12),
+        Text('ZATEPA', style: GoogleFonts.leckerliOne(fontSize: 40, color: green)),
+      ])))));
+}
+
+// Single login: backend detects admin vs delivery person
+class Login extends StatefulWidget { const Login({super.key}); @override State<Login> createState() => _L(); }
+class _L extends State<Login> {
+  final id = TextEditingController(), pw = TextEditingController(); bool busy = false;
+  Future<void> go() async {
+    setState(() => busy = true);
+    try {
+      final r = await Api.call('POST', '/auth/login', {'identifier': id.text.trim(), 'password': pw.text});
+      final p = await SharedPreferences.getInstance();
+      await p.setString('token', r['token']); await p.setString('role', r['role']); await p.setBool('main', r['is_main']);
+      Api.token = r['token']; Api.role = r['role']; Api.isMain = r['is_main'];
+      if (!mounted) return;
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => r['role'] == 'delivery' ? const DeliveryHome() : const AdminHome()));
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
+    if (mounted) setState(() => busy = false);
+  }
+  @override Widget build(BuildContext c) => Scaffold(body: SafeArea(child: Padding(padding: const EdgeInsets.all(28),
+    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Text('ZATEPA', style: GoogleFonts.leckerliOne(fontSize: 44, color: green)),
+      const SizedBox(height: 32),
+      TextField(controller: id, decoration: const InputDecoration(labelText: 'Barua pepe au namba ya simu')),
+      const SizedBox(height: 14),
+      TextField(controller: pw, obscureText: true, decoration: const InputDecoration(labelText: 'Nenosiri')),
+      const SizedBox(height: 22),
+      ElevatedButton(onPressed: busy ? null : go,
+        child: busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Ingia')),
+    ]))));
+}
+
+Future<void> logout(BuildContext c) async {
+  (await SharedPreferences.getInstance()).clear(); Api.token = null;
+  if (c.mounted) Navigator.pushAndRemoveUntil(c, MaterialPageRoute(builder: (_) => const Login()), (_) => false);
+}
+
+class Loader extends StatelessWidget { const Loader({super.key}); @override Widget build(BuildContext c) => const Center(child: CircularProgressIndicator(color: green)); }
+
+// ---------- Delivery ----------
+class DeliveryHome extends StatefulWidget { const DeliveryHome({super.key}); @override State<DeliveryHome> createState() => _D(); }
+class _D extends State<DeliveryHome> {
+  List? orders; String? busyId;
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async { try { final r = await Api.call('GET', '/orders'); if (mounted) setState(() => orders = r); } catch (_) { if (mounted) setState(() => orders = []); } }
+  Future<void> done(String id) async {
+    setState(() => busyId = id);
+    try { await Api.call('POST', '/orders/$id/delivered'); await load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
+    if (mounted) setState(() => busyId = null);
+  }
+  @override Widget build(BuildContext c) => Scaffold(
+    appBar: AppBar(title: Text('Order zangu', style: GoogleFonts.leckerliOne(color: green)), actions: [IconButton(onPressed: () => logout(c), icon: const Icon(Icons.logout))]),
+    body: orders == null ? const Loader() : RefreshIndicator(onRefresh: load, child: orders!.isEmpty
+      ? ListView(children: const [SizedBox(height: 200), Center(child: Text('Hakuna order kwa sasa'))])
+      : ListView(padding: const EdgeInsets.all(16), children: [for (final o in orders!) Card(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${o['customer_name'] ?? 'Mteja'}  ${o['customer_phone'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('${o['ward']}, ${o['district']}'), if ((o['address_note'] ?? '') != '') Text(o['address_note']),
+            const SizedBox(height: 6), for (final i in (o['items'] ?? [])) Text('${i['qty']} x ${i['name']}'),
+            const SizedBox(height: 12),
+            ElevatedButton(onPressed: busyId == o['id'] ? null : () => done(o['id']),
+              child: busyId == o['id'] ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Delivered')),
+          ])))])));
+}
+
+// ---------- Admin ----------
+class AdminHome extends StatefulWidget { const AdminHome({super.key}); @override State<AdminHome> createState() => _A(); }
+class _A extends State<AdminHome> {
+  int tab = 0;
+  @override Widget build(BuildContext c) {
+    final pages = [const OrdersTab(), const ProductsTab(), const DeliveryTab(), if (Api.isMain) const AdminsTab()];
+    return Scaffold(
+      appBar: AppBar(title: Text('ZATEPA', style: GoogleFonts.leckerliOne(color: green)), actions: [IconButton(onPressed: () => logout(c), icon: const Icon(Icons.logout))]),
+      body: pages[tab],
+      bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: [
+        const NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Order'),
+        const NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Bidhaa'),
+        const NavigationDestination(icon: Icon(Icons.two_wheeler), label: 'Wasambazaji'),
+        if (Api.isMain) const NavigationDestination(icon: Icon(Icons.admin_panel_settings), label: 'Waadmin'),
+      ]));
+  }
+}
+
+Future<Map<String, String>?> formDialog(BuildContext c, String title, List<String> fields) {
+  final ctrls = {for (final f in fields) f: TextEditingController()};
+  return showDialog<Map<String, String>>(context: c, builder: (_) => AlertDialog(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), title: Text(title),
+    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      for (final f in fields) Padding(padding: const EdgeInsets.only(top: 10), child: TextField(controller: ctrls[f], decoration: InputDecoration(labelText: f)))])),
+    actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Ghairi')),
+      FilledButton(onPressed: () => Navigator.pop(c, {for (final e in ctrls.entries) e.key: e.value.text.trim()}), child: const Text('Hifadhi'))]));
+}
+
+void toast(BuildContext c, String m) => ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m)));
+
+class OrdersTab extends StatefulWidget { const OrdersTab({super.key}); @override State<OrdersTab> createState() => _O(); }
+class _O extends State<OrdersTab> {
+  List? orders; final selected = <String>{};
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async { try { final r = await Api.call('GET', '/orders'); if (mounted) setState(() => orders = r); } catch (_) { if (mounted) setState(() => orders = []); } }
+  Future<void> assign() async {
+    final people = (await Api.call('GET', '/delivery-people') as List).where((p) => p['is_free'] == true).toList();
+    if (!mounted) return;
+    if (people.isEmpty) return toast(context, 'Hakuna mtumaji aliye huru kwa sasa');
+    final pick = await showModalBottomSheet<String>(context: context, builder: (_) => ListView(children: [
+      const ListTile(title: Text('Chagua mtumaji aliye huru', style: TextStyle(fontWeight: FontWeight.bold))),
+      for (final p in people) ListTile(title: Text(p['name']), subtitle: Text(p['phone']), onTap: () => Navigator.pop(context, p['id']))]));
+    if (pick == null) return;
+    try { await Api.call('POST', '/orders/assign', {'order_ids': selected.toList(), 'delivery_person_id': pick}); selected.clear(); await load(); }
+    catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  @override Widget build(BuildContext c) => orders == null ? const Loader() : Scaffold(
+    floatingActionButton: selected.isEmpty ? null : FloatingActionButton.extended(onPressed: assign, backgroundColor: yellow, label: Text('Pangia mtumaji (${selected.length})')),
+    body: RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(12), children: [for (final o in orders!) Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ListTile(
+        leading: o['status'] == 'placed' ? Checkbox(value: selected.contains(o['id']), onChanged: (v) => setState(() => v! ? selected.add(o['id']) : selected.remove(o['id']))) : const Icon(Icons.check_circle_outline, color: green),
+        title: Text('${o['customer_name'] ?? 'Mteja'} - TSh ${o['total']}'),
+        subtitle: Text('${o['ward']}, ${o['district']}\n${(o['items'] ?? []).map((i) => '${i['qty']} x ${i['name']}').join(', ')}\nHali: ${o['status']}${o['delivery_name'] != null ? ' (${o['delivery_name']})' : ''}'),
+        isThreeLine: true))])));
+}
+
+class ProductsTab extends StatefulWidget { const ProductsTab({super.key}); @override State<ProductsTab> createState() => _P(); }
+class _P extends State<ProductsTab> {
+  List? items;
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async { final r = await Api.call('GET', '/products'); if (mounted) setState(() => items = r); }
+  Future<void> add() async {
+    final f = await formDialog(context, 'Bidhaa mpya', ['Jina', 'Maelezo', 'Kinachojumuishwa', 'Bei ya rejareja', 'Bei ya jumla', 'Link ya picha']);
+    if (f == null) return;
+    try {
+      await Api.call('POST', '/products', {'name': f['Jina'], 'description': f['Maelezo'], 'includes': f['Kinachojumuishwa'],
+        'retail_price': num.parse(f['Bei ya rejareja']!), 'wholesale_price': num.tryParse(f['Bei ya jumla'] ?? ''), 'image_url': f['Link ya picha']});
+      await load();
+    } catch (e) { if (mounted) toast(context, 'Hakikisha umejaza jina na bei'); }
+  }
+  @override Widget build(BuildContext c) => items == null ? const Loader() : Scaffold(
+    floatingActionButton: FloatingActionButton(onPressed: add, backgroundColor: green, foregroundColor: Colors.white, child: const Icon(Icons.add)),
+    body: ListView(padding: const EdgeInsets.all(12), children: [for (final p in items!) Card(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ListTile(title: Text(p['name']), subtitle: Text('Rejareja ${p['retail_price']}  Jumla ${p['wholesale_price'] ?? '-'}'),
+        trailing: IconButton(icon: const Icon(Icons.delete_outline), onPressed: () async { await Api.call('DELETE', '/products/${p['id']}'); load(); })))]));
+}
+
+class DeliveryTab extends StatefulWidget { const DeliveryTab({super.key}); @override State<DeliveryTab> createState() => _DT(); }
+class _DT extends State<DeliveryTab> {
+  List? people;
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async { final r = await Api.call('GET', '/delivery-people'); if (mounted) setState(() => people = r); }
+  Future<void> add() async {
+    final f = await formDialog(context, 'Msambazaji mpya', ['Jina', 'Namba ya simu', 'Nenosiri', 'Mkoa', 'Wilaya']);
+    if (f == null) return;
+    try { await Api.call('POST', '/delivery-people', {'name': f['Jina'], 'phone': f['Namba ya simu'], 'password': f['Nenosiri'], 'region': f['Mkoa'], 'district': f['Wilaya']}); await load(); }
+    catch (e) { if (mounted) toast(context, 'Namba hii imeshasajiliwa au taarifa hazijakamilika'); }
+  }
+  @override Widget build(BuildContext c) => people == null ? const Loader() : Scaffold(
+    floatingActionButton: FloatingActionButton(onPressed: add, backgroundColor: green, foregroundColor: Colors.white, child: const Icon(Icons.person_add)),
+    body: ListView(padding: const EdgeInsets.all(12), children: [for (final p in people!) Card(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ListTile(title: Text(p['name']), subtitle: Text(p['phone']),
+        trailing: Chip(label: Text(p['is_free'] ? 'Yuko huru' : 'Yuko kazini'), backgroundColor: p['is_free'] ? green.withOpacity(.15) : yellow.withOpacity(.3), shape: const StadiumBorder())))]));
+}
+
+class AdminsTab extends StatelessWidget {
+  const AdminsTab({super.key});
+  @override Widget build(BuildContext c) => Center(child: Padding(padding: const EdgeInsets.all(28), child: ElevatedButton(
+    onPressed: () async {
+      final f = await formDialog(c, 'Admin mpya', ['Jina', 'Barua pepe', 'Nenosiri', 'Mkoa', 'Wilaya (tenganisha kwa koma)']);
+      if (f == null) return;
+      try {
+        await Api.call('POST', '/admins', {'name': f['Jina'], 'email': f['Barua pepe'], 'password': f['Nenosiri'], 'region': f['Mkoa'],
+          'districts': f['Wilaya (tenganisha kwa koma)']!.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList()});
+        if (c.mounted) toast(c, 'Admin amesajiliwa');
+      } catch (e) { if (c.mounted) toast(c, '$e'); }
+    }, child: const Text('Sajili admin mpya'))));
+}
