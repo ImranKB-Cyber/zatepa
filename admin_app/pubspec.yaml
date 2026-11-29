@@ -21,3 +21,13 @@ flutter:
   #       - asset: assets/fonts/GoogleSansFlex-Regular.ttf
   #       - asset: assets/fonts/GoogleSansFlex-Bold.ttf
   #         weight: 700
+
+dev_dependencies:
+  flutter_test: 
+     sdk: flutter 
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+    android: true
+    ios: false
+    image_path: "images/app_icon.png"
