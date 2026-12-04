@@ -4,10 +4,13 @@ class Product {
   final String name;
   final int price;
   final bool inStock;
+  final String imagePath;
+  
 
   const Product({
     required this.name,
     required this.price,
+    required this.imagePath,
     this.inStock = true,
   });
 }
@@ -16,13 +19,13 @@ class ProductsScreen extends StatelessWidget {
   const ProductsScreen({super.key});
 
   final List<Product> _products = const [
-    Product(name: 'Basmat Rice (CTS)', price: 85000, inStock: true),
-    Product(name: 'Milk Powder (CTS)', price: 85000, inStock: true),
-    Product(name: 'Instant coffee (CTS)', price: 85000, inStock: true),
-    Product(name: 'Brown sugar (CTS)', price: 25000, inStock: true),
-    Product(name: 'Salt Sachets (CTS)', price: 18000, inStock: true),
-    Product(name: 'Pepper Sachets (CTS)', price: 45000, inStock: false),
-    Product(name: 'Cutlery packs (CTS)', price: 65000, inStock: true),
+    Product(name: 'Basmat Rice (CTS)', price: 85000, inStock: true), imagePath: 'images/Basmat_Rice.png'), 
+    Product(name: 'Milk Powder (CTS)', price: 85000, inStock: true), imagePath: 'images/Milk_Powder.png'), 
+    Product(name: 'Instant coffee (CTS)', price: 85000, inStock: true), imagePath: 'images/Instant_coffee.png'), 
+    Product(name: 'Brown sugar (CTS)', price: 25000, inStock: true), imagePath: 'images/Brown_sugar.png'), 
+    Product(name: 'Salt Sachets (CTS)', price: 18000, inStock: true), imagePath: 'images/Salt_Sachets.png'), 
+    Product(name: 'Black Pepper (CTS)', price: 45000, inStock: false), imagePath: 'images/Black_Pepper.png'), 
+    Product(name: 'Cutlery packs (CTS)', price: 65000, inStock: true), imagePath: 'images/Cutlery_Packs.png'), 
   ];
 
   String _formatPrice(int amount) {
