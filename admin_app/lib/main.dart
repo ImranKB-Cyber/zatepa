@@ -37,9 +37,9 @@ class ZatepaAdmin extends StatelessWidget {
       elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(
         backgroundColor: green, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52), shape: const StadiumBorder())),
       inputDecorationTheme: InputDecorationTheme(border: OutlineInputBorder(borderRadius: BorderRadius.circular(28))),
-    home: const LoginScreen(),
+   home: const LoginScreen(),
+  );
 }
-
 class Splash extends StatefulWidget { const Splash({super.key}); @override State<Splash> createState() => _S(); }
 class _S extends State<Splash> with SingleTickerProviderStateMixin {
   late final AnimationController a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..forward();
