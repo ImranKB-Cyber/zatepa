@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'orders_screen.dart';
 class Product {
   final String name;
   final int price;
@@ -44,6 +44,22 @@ class ProductsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8F7),
+      backgroundColor: const Color(0xFFF6F8F7),
+      appBar: AppBar(
+        title: const Text('ZATEPA Products'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.local_shipping),
+            tooltip: 'Orders & Dispatch',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const OrdersScreen()),
+              );
+            },
+          ),
+        ],
+      ),
       body: ListView.separated(
         padding: const EdgeInsets.all(16),
         itemCount: _products.length,
@@ -63,9 +79,21 @@ class ProductsScreen extends StatelessWidget {
                 vertical: 8,
               ),
               leading: CircleAvatar(
-                backgroundColor: Colors.green.withValues(alpha: 0.12),
-                child: const Icon(Icons.inventory_2_outlined, color: Colors.green),
+              radius: 24,
+              backgroundColor: Colors.green.withValues(alpha: 0.12),
+              child: ClipOval(
+                child: Image.asset(
+                  item.imagePath,
+                  width: 48,
+                  height: 48,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => const Icon(
+                    Icons.inventory_2_outlined,
+                    color: Colors.green,
+                  ),
+                ),
               ),
+            ),
               title: Text(
                 item.name,
                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
