@@ -37,7 +37,6 @@ class ZatepaAdmin extends StatelessWidget {
       elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(
         backgroundColor: green, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52), shape: const StadiumBorder())),
       inputDecorationTheme: InputDecorationTheme(border: OutlineInputBorder(borderRadius: BorderRadius.circular(28))),
-    ),
     home: const LoginScreen(),
 }
 
