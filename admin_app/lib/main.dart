@@ -1,3 +1,4 @@
+import 'screens/login_screen.dart';
 import 'screens/products_screen.dart';
 import 'screens/orders_screen.dart';
 import 'dart:convert';
@@ -37,7 +38,7 @@ class ZatepaAdmin extends StatelessWidget {
         backgroundColor: green, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52), shape: const StadiumBorder())),
       inputDecorationTheme: InputDecorationTheme(border: OutlineInputBorder(borderRadius: BorderRadius.circular(28))),
     ),
-    home: const ProductsScreen());
+    home: const LoginScreen(),
 }
 
 class Splash extends StatefulWidget { const Splash({super.key}); @override State<Splash> createState() => _S(); }
