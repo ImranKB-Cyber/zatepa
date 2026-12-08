@@ -44,7 +44,6 @@ class ProductsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8F7),
-      backgroundColor: const Color(0xFFF6F8F7),
       appBar: AppBar(
         title: const Text('ZATEPA Products'),
         actions: [
