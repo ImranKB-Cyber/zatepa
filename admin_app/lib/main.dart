@@ -57,7 +57,6 @@ class ZatepaAdmin extends StatelessWidget {
   ),
   home: const LoginScreen(),
 );
-{
 class Splash extends StatefulWidget { const Splash({super.key}); @override State<Splash> createState() => _S(); }
 class _S extends State<Splash> with SingleTickerProviderStateMixin {
   late final AnimationController a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..forward();
