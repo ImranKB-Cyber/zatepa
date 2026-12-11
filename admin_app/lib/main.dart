@@ -29,17 +29,35 @@ class ZatepaAdmin extends StatelessWidget {
   const ZatepaAdmin({super.key});
   @override
   Widget build(BuildContext c) => MaterialApp(
-    title: 'ZATEPA', debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true, scaffoldBackgroundColor: Colors.white,
-      colorScheme: ColorScheme.fromSeed(seedColor: green, primary: green, secondary: yellow, surface: Colors.white),
-      // fontFamily: 'GoogleSansFlex',  // enable after adding font files
-      elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(
-        backgroundColor: green, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(52), shape: const StadiumBorder())),
-      inputDecorationTheme: InputDecorationTheme(border: OutlineInputBorder(borderRadius: BorderRadius.circular(28))),
-   home: const LoginScreen(),
-  );
-}
+  title: 'ZATEPA',
+  debugShowCheckedModeBanner: false,
+  theme: ThemeData(
+    useMaterial3: true,
+    scaffoldBackgroundColor: Colors.white,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: green,
+      primary: green,
+      secondary: yellow,
+      surface: Colors.white,
+    ),
+    // fontFamily: 'GoogleSansFlex', // enable after adding font files
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: green,
+        foregroundColor: Colors.white,
+        minimumSize: const Size.fromHeight(52),
+        shape: const StadiumBorder(),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(28),
+      ),
+    ),
+  ),
+  home: const LoginScreen(),
+);
+{
 class Splash extends StatefulWidget { const Splash({super.key}); @override State<Splash> createState() => _S(); }
 class _S extends State<Splash> with SingleTickerProviderStateMixin {
   late final AnimationController a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..forward();
