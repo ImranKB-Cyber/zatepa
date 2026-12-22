@@ -209,30 +209,27 @@ class _O extends State<OrdersTab> {
       final document = pw.Document();
       document.addPage(pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        build: (_) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text('ZATEPA ORDER', style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold)),
-            pw.SizedBox(height: 16),
-            pw.Text('Order: ${order['id']}'),
-            pw.Text('Customer: ${order['customer_name'] ?? 'Customer'}'),
-            pw.Text('Phone: ${order['customer_phone'] ?? '-'}'),
-            pw.Text('Delivery: ${order['ward']}, ${order['district']}, ${order['region']}'),
-            if ((order['address_note'] ?? '').toString().isNotEmpty) pw.Text('Address note: ${order['address_note']}'),
-            pw.SizedBox(height: 20),
-            pw.TableHelper.fromTextArray(
-              headers: const ['Qty', 'Item', 'Unit price (TZS)', 'Amount (TZS)'],
-              data: [for (final item in items) [
-                '${item['qty']}', '${item['name']}', '${item['unit_price']}', '${(num.parse('${item['unit_price']}') * num.parse('${item['qty']}')).toStringAsFixed(0)}',
-              ]],
-            ),
-            pw.SizedBox(height: 18),
-            pw.Align(
-              alignment: pw.Alignment.centerRight,
-              child: pw.Text('TOTAL: TZS ${order['total']}', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
-            ),
-          ],
-        ),
+        build: (_) => [
+          pw.Text('ZATEPA ORDER', style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 16),
+          pw.Text('Order: ${order['id']}'),
+          pw.Text('Customer: ${order['customer_name'] ?? 'Customer'}'),
+          pw.Text('Phone: ${order['customer_phone'] ?? '-'}'),
+          pw.Text('Delivery: ${order['ward']}, ${order['district']}, ${order['region']}'),
+          if ((order['address_note'] ?? '').toString().isNotEmpty) pw.Text('Address note: ${order['address_note']}'),
+          pw.SizedBox(height: 20),
+          pw.TableHelper.fromTextArray(
+            headers: const ['Qty', 'Item', 'Unit price (TZS)', 'Amount (TZS)'],
+            data: [for (final item in items) [
+              '${item['qty']}', '${item['name']}', '${item['unit_price']}', '${(num.parse('${item['unit_price']}') * num.parse('${item['qty']}')).toStringAsFixed(0)}',
+            ]],
+          ),
+          pw.SizedBox(height: 18),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text('TOTAL: TZS ${order['total']}', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+          ),
+        ],
       ));
       await Share.shareXFiles(
         [XFile.fromData(await document.save(), name: 'zatepa-${order['id']}.pdf', mimeType: 'application/pdf')],
