@@ -1,44 +1,10 @@
 import 'package:flutter/material.dart';
-import 'orders_screen.dart';
-class Product {
-  final String name;
-  final int price;
-  final bool inStock;
-  final String imagePath;
-  
 
-  const Product({
-    required this.name,
-    required this.price,
-    required this.imagePath,
-    this.inStock = true,
-  });
-}
+import '../models/product.dart';
+import 'orders_screen.dart';
 
 class ProductsScreen extends StatelessWidget {
   const ProductsScreen({super.key});
-
-  final List<Product> _products = const [
-    Product(name: 'Basmat Rice (CTS)', price: 85000, inStock: true, imagePath: 'images/Basmati_Rice.png'),
-    Product(name: 'Milk Powder (CTS)', price: 85000, inStock: true, imagePath: 'images/Milk_powder.png'),
-    Product(name: 'Instant coffee (CTS)', price: 65000, inStock: true, imagePath: 'images/Instant_coffee.png'),
-    Product(name: 'Brown sugar (CTS)', price: 25000, inStock: true, imagePath: 'images/Brown_sugar.png'),
-    Product(name: 'Salt Sachets (CTS)', price: 18000, inStock: true, imagePath: 'images/Salt_sachets.png'),
-    Product(name: 'Black Pepper (CTS)', price: 45000, inStock: false, imagePath: 'images/Black_pepper.png'),
-    Product(name: 'Cutlery packs (CTS)', price: 65000, inStock: true, imagePath: 'images/Cutlery_pack.png'),
-  ];
-
-  String _formatPrice(int amount) {
-    final str = amount.toString();
-    final buffer = StringBuffer();
-    for (int i = 0; i < str.length; i++) {
-      if (i > 0 && (str.length - i) % 3 == 0) {
-        buffer.write(',');
-      }
-      buffer.write(str[i]);
-    }
-    return 'TZS ${buffer.toString()}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +19,7 @@ class ProductsScreen extends StatelessWidget {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (context) => const OrdersScreen()),
+                MaterialPageRoute(builder: (_) => const OrdersScreen()),
               );
             },
           ),
@@ -61,10 +27,10 @@ class ProductsScreen extends StatelessWidget {
       ),
       body: ListView.separated(
         padding: const EdgeInsets.all(16),
-        itemCount: _products.length,
+        itemCount: productCatalog.length,
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
-          final item = _products[index];
+          final product = productCatalog[index];
           return Card(
             elevation: 0,
             color: Colors.white,
@@ -77,44 +43,142 @@ class ProductsScreen extends StatelessWidget {
                 horizontal: 16,
                 vertical: 8,
               ),
-              leading: CircleAvatar(
-              radius: 24,
-              backgroundColor: Colors.green.withValues(alpha: 0.12),
-              child: ClipOval(
-                child: Image.asset(
-                  item.imagePath,
-                  width: 48,
-                  height: 48,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => const Icon(
-                    Icons.inventory_2_outlined,
-                    color: Colors.green,
-                  ),
-                ),
-              ),
-            ),
+              leading: _ProductImage(product: product, size: 48),
               title: Text(
-                item.name,
+                product.name,
                 style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
               ),
               subtitle: Text(
-                item.inStock ? 'Inapatikana' : 'Imeisha stock',
+                product.inStock ? 'Inapatikana' : 'Imeisha stock',
                 style: TextStyle(
-                  color: item.inStock ? Colors.green.shade700 : Colors.red.shade600,
+                  color: product.inStock
+                      ? Colors.green.shade700
+                      : Colors.red.shade600,
                   fontSize: 12,
                 ),
               ),
               trailing: Text(
-                _formatPrice(item.price),
+                formatTzs(product.price),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
                   color: Colors.black87,
                 ),
               ),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ProductOverviewScreen(product: product),
+                  ),
+                );
+              },
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class ProductOverviewScreen extends StatelessWidget {
+  final Product product;
+
+  const ProductOverviewScreen({super.key, required this.product});
+
+  @override
+  Widget build(BuildContext context) {
+    final stockColor =
+        product.inStock ? Colors.green.shade700 : Colors.red.shade600;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6F8F7),
+      appBar: AppBar(title: const Text('Product overview')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Card(
+            clipBehavior: Clip.antiAlias,
+            elevation: 0,
+            color: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: BorderSide(color: Colors.grey.shade200),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: _ProductImage(product: product, size: 180),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    product.name,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    product.description,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    formatTzs(product.price),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  Chip(
+                    avatar: Icon(
+                      product.inStock
+                          ? Icons.check_circle_outline
+                          : Icons.remove_circle_outline,
+                      color: stockColor,
+                    ),
+                    label: Text(
+                      product.inStock ? 'In stock' : 'Out of stock',
+                      style: TextStyle(color: stockColor),
+                    ),
+                    backgroundColor: stockColor.withValues(alpha: 0.1),
+                    side: BorderSide.none,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductImage extends StatelessWidget {
+  final Product product;
+  final double size;
+
+  const _ProductImage({required this.product, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: Colors.green.withValues(alpha: 0.12),
+      child: ClipOval(
+        child: Image.asset(
+          product.imagePath,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Icon(
+            Icons.inventory_2_outlined,
+            color: Colors.green,
+            size: size * 0.55,
+          ),
+        ),
       ),
     );
   }
