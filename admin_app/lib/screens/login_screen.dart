@@ -57,10 +57,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(
-                          Icons.storefront_rounded,
-                          size: 52,
-                          color: Color(0xFF1E8E3E),
+                        Image.asset(
+                          'images/app_icon.png',
+                          height: 90,
+                          fit: BoxFit.contain,
+                          semanticLabel: 'ZATEPA logo',
                         ),
                         const SizedBox(height: 12),
                         Text(
