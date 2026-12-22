@@ -5,6 +5,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'https://zatepa.onrender.com');
@@ -123,6 +126,15 @@ class _D extends State<DeliveryHome> {
   @override void initState() { super.initState(); load(); }
   Future<void> load() async { try { final r = await Api.call('GET', '/orders'); if (mounted) setState(() => orders = r); } catch (_) { if (mounted) setState(() => orders = []); } }
   Future<void> done(String id) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Thibitisha uwasilishaji'),
+      content: const Text('Je, umefikisha order hii kwa mteja?'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Ghairi')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Ndiyo, imefikishwa')),
+      ],
+    ));
+    if (confirmed != true) return;
     setState(() => busyId = id);
     try { await Api.call('POST', '/orders/$id/delivered'); await load(); } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'))); }
     if (mounted) setState(() => busyId = null);
@@ -138,7 +150,7 @@ class _D extends State<DeliveryHome> {
             const SizedBox(height: 6), for (final i in (o['items'] ?? [])) Text('${i['qty']} x ${i['name']}'),
             const SizedBox(height: 12),
             ElevatedButton(onPressed: busyId == o['id'] ? null : () => done(o['id']),
-              child: busyId == o['id'] ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Delivered')),
+              child: busyId == o['id'] ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Thibitisha imefikishwa')),
           ])))])));
 }
 
@@ -177,6 +189,55 @@ class _O extends State<OrdersTab> {
   List? orders; final selected = <String>{};
   @override void initState() { super.initState(); load(); }
   Future<void> load() async { try { final r = await Api.call('GET', '/orders'); if (mounted) setState(() => orders = r); } catch (_) { if (mounted) setState(() => orders = []); } }
+  Future<void> createOrder() async {
+    try {
+      final products = await Api.call('GET', '/products') as List;
+      if (!mounted) return;
+      final order = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => _NewOrderDialog(products: products),
+      );
+      if (order == null) return;
+      await Api.call('POST', '/orders/admin', order);
+      await load();
+      if (mounted) toast(context, 'Order mpya imehifadhiwa');
+    } catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  Future<void> shareOrder(Map order) async {
+    try {
+      final items = (order['items'] as List? ?? []).cast<Map>();
+      final document = pw.Document();
+      document.addPage(pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        build: (_) => [
+          pw.Text('ZATEPA ORDER', style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 16),
+          pw.Text('Order: ${order['id']}'),
+          pw.Text('Customer: ${order['customer_name'] ?? 'Customer'}'),
+          pw.Text('Phone: ${order['customer_phone'] ?? '-'}'),
+          pw.Text('Delivery: ${order['ward']}, ${order['district']}, ${order['region']}'),
+          if ((order['address_note'] ?? '').toString().isNotEmpty) pw.Text('Address note: ${order['address_note']}'),
+          pw.SizedBox(height: 20),
+          pw.TableHelper.fromTextArray(
+            headers: const ['Qty', 'Item', 'Unit price (TZS)', 'Amount (TZS)'],
+            data: [for (final item in items) [
+              '${item['qty']}', '${item['name']}', '${item['unit_price']}', '${(num.parse('${item['unit_price']}') * num.parse('${item['qty']}')).toStringAsFixed(0)}',
+            ]],
+          ),
+          pw.SizedBox(height: 18),
+          pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text('TOTAL: TZS ${order['total']}', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold)),
+          ),
+        ],
+      ));
+      await Share.shareXFiles(
+        [XFile.fromData(await document.save(), name: 'zatepa-${order['id']}.pdf', mimeType: 'application/pdf')],
+        subject: 'ZATEPA order ${order['id']}',
+        text: 'Order details attached as a PDF.',
+      );
+    } catch (e) { if (mounted) toast(context, 'PDF haikuweza kushirikiwa: $e'); }
+  }
   Future<void> assign() async {
     final people = (await Api.call('GET', '/delivery-people') as List).where((p) => p['is_free'] == true).toList();
     if (!mounted) return;
@@ -189,14 +250,102 @@ class _O extends State<OrdersTab> {
     catch (e) { if (mounted) toast(context, '$e'); }
   }
   @override Widget build(BuildContext c) => orders == null ? const Loader() : Scaffold(
-    floatingActionButton: selected.isEmpty ? null : FloatingActionButton.extended(onPressed: assign, backgroundColor: yellow, label: Text('Pangia mtumaji (${selected.length})')),
+    floatingActionButton: selected.isEmpty
+      ? FloatingActionButton.extended(onPressed: createOrder, backgroundColor: green, foregroundColor: Colors.white, icon: const Icon(Icons.add), label: const Text('Order mpya'))
+      : FloatingActionButton.extended(onPressed: assign, backgroundColor: yellow, label: Text('Pangia mtumaji (${selected.length})')),
     body: RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(12), children: [for (final o in orders!) Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ListTile(
         leading: o['status'] == 'placed' ? Checkbox(value: selected.contains(o['id']), onChanged: (v) => setState(() => v! ? selected.add(o['id']) : selected.remove(o['id']))) : const Icon(Icons.check_circle_outline, color: green),
         title: Text('${o['customer_name'] ?? 'Mteja'} - TSh ${o['total']}'),
         subtitle: Text('${o['ward']}, ${o['district']}\n${(o['items'] ?? []).map((i) => '${i['qty']} x ${i['name']}').join(', ')}\nHali: ${o['status']}${o['delivery_name'] != null ? ' (${o['delivery_name']})' : ''}'),
+        trailing: IconButton(tooltip: 'Shiriki PDF kupitia WhatsApp', icon: const Icon(Icons.picture_as_pdf_outlined), onPressed: () => shareOrder(o)),
         isThreeLine: true))])));
+}
+
+class _NewOrderDialog extends StatefulWidget {
+  final List products;
+  const _NewOrderDialog({required this.products});
+  @override State<_NewOrderDialog> createState() => _NewOrderDialogState();
+}
+
+class _NewOrderDialogState extends State<_NewOrderDialog> {
+  final formKey = GlobalKey<FormState>();
+  final controllers = {
+    for (final field in ['Jina la mteja', 'Namba ya simu', 'Mkoa', 'Wilaya', 'Kata', 'Maelezo ya anwani (si lazima)'])
+      field: TextEditingController(),
+  };
+  final quantities = <String, int>{};
+  String priceMode = 'retail';
+  bool itemsError = false;
+
+  @override void dispose() {
+    for (final controller in controllers.values) { controller.dispose(); }
+    super.dispose();
+  }
+
+  @override Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Tengeneza order mpya'),
+    content: SizedBox(width: 520, child: SingleChildScrollView(child: Form(
+      key: formKey,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        for (final field in controllers.keys) Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: TextFormField(
+            controller: controllers[field],
+            decoration: InputDecoration(labelText: field),
+            validator: field.contains('si lazima') ? null : (value) => value == null || value.trim().isEmpty ? 'Jaza taarifa hii' : null,
+          ),
+        ),
+        DropdownButtonFormField<String>(
+          value: priceMode,
+          decoration: const InputDecoration(labelText: 'Aina ya bei'),
+          items: const [
+            DropdownMenuItem(value: 'retail', child: Text('Rejareja')),
+            DropdownMenuItem(value: 'wholesale', child: Text('Jumla')),
+          ],
+          onChanged: (value) => setState(() => priceMode = value ?? 'retail'),
+        ),
+        const SizedBox(height: 14),
+        const Align(alignment: Alignment.centerLeft, child: Text('Bidhaa', style: TextStyle(fontWeight: FontWeight.bold))),
+        for (final product in widget.products) ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(product['name']),
+          subtitle: Text('TZS ${priceMode == 'wholesale' ? product['wholesale_price'] ?? product['retail_price'] : product['retail_price']}'),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(onPressed: () => setState(() {
+              final quantity = (quantities[product['id']] ?? 0) - 1;
+              if (quantity <= 0) { quantities.remove(product['id']); } else { quantities[product['id']] = quantity; }
+              itemsError = false;
+            }), icon: const Icon(Icons.remove_circle_outline)),
+            Text('${quantities[product['id']] ?? 0}'),
+            IconButton(onPressed: () => setState(() {
+              quantities[product['id']] = (quantities[product['id']] ?? 0) + 1;
+              itemsError = false;
+            }), icon: const Icon(Icons.add_circle_outline)),
+          ]),
+        ),
+        if (itemsError) const Align(alignment: Alignment.centerLeft, child: Text('Chagua angalau bidhaa moja', style: TextStyle(color: Colors.red))),
+      ]),
+    ))),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Ghairi')),
+      FilledButton(onPressed: () {
+        if (!formKey.currentState!.validate()) return;
+        if (quantities.isEmpty) { setState(() => itemsError = true); return; }
+        Navigator.pop(context, <String, dynamic>{
+          'customer_name': controllers['Jina la mteja']!.text.trim(),
+          'customer_phone': controllers['Namba ya simu']!.text.trim(),
+          'region': controllers['Mkoa']!.text.trim(),
+          'district': controllers['Wilaya']!.text.trim(),
+          'ward': controllers['Kata']!.text.trim(),
+          'address_note': controllers['Maelezo ya anwani (si lazima)']!.text.trim(),
+          'price_mode': priceMode,
+          'items': [for (final entry in quantities.entries) {'product_id': entry.key, 'qty': entry.value}],
+        });
+      }, child: const Text('Hifadhi order')),
+    ],
+  );
 }
 
 class ProductsTab extends StatefulWidget { const ProductsTab({super.key}); @override State<ProductsTab> createState() => _P(); }

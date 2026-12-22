@@ -64,6 +64,51 @@ app.post('/orders',auth(['customer']),wrap(async(req,res)=>{
   const admins=(await q('SELECT id FROM admins WHERE is_main OR (region=$1 AND $2=ANY(districts))',[region,district])).rows;
   for(const a of admins)await notify('admin',a.id,'Order mpya','Kuna order mpya kutoka '+ward+', '+district);
   res.json(o)}));
+app.post('/orders/admin',auth(['admin']),wrap(async(req,res)=>{
+  const {customer_name,customer_phone,region,district,ward,address_note,items,price_mode='retail'}=req.body;
+  const hasText=value=>typeof value==='string'&&value.trim().length>0;
+  if(!hasText(customer_name)||!hasText(customer_phone)||!hasText(region)||!hasText(district)||!hasText(ward)||
+    (address_note!=null&&typeof address_note!=='string')||
+    !Array.isArray(items)||items.length===0||!['retail','wholesale'].includes(price_mode)||
+    items.some(i=>!i||typeof i.product_id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(i.product_id)||
+      !Number.isInteger(i.qty)||i.qty<1))
+    return res.status(400).json({error:'Jaza taarifa za mteja na bidhaa kwa usahihi'});
+  if(!req.user.is_main&&(region.trim()!==req.user.region||!req.user.districts?.includes(district.trim())))
+    return res.status(403).json({error:'Huruhusiwi kuweka order nje ya eneo lako'});
+
+  const client=await pool.connect();
+  try{
+    await client.query('BEGIN');
+    const customer=(await client.query(`INSERT INTO customers(phone,name,region,district,ward)
+      VALUES($1,$2,$3,$4,$5) ON CONFLICT(phone) DO UPDATE SET name=EXCLUDED.name,region=EXCLUDED.region,
+      district=EXCLUDED.district,ward=EXCLUDED.ward RETURNING id`,
+      [customer_phone.trim(),customer_name.trim(),region.trim(),district.trim(),ward.trim()])).rows[0];
+    const products=(await client.query('SELECT id,retail_price,wholesale_price FROM products WHERE id=ANY($1::uuid[]) AND active',
+      [items.map(i=>i.product_id)])).rows;
+    if(products.length!==new Set(items.map(i=>i.product_id)).size)
+      throw Object.assign(new Error('Bidhaa moja au zaidi hazipatikani'),{statusCode:400});
+    let total=0;
+    const lines=items.map(i=>{
+      const product=products.find(p=>p.id===i.product_id);
+      const unit=price_mode==='wholesale'&&product.wholesale_price?product.wholesale_price:product.retail_price;
+      total+=Number(unit)*Number(i.qty);
+      return {product_id:i.product_id,qty:Number(i.qty),unit};
+    });
+    const order=(await client.query(`INSERT INTO orders(customer_id,region,district,ward,address_note,total,price_mode,payment_status)
+      VALUES($1,$2,$3,$4,$5,$6,$7,'pending') RETURNING *`,
+      [customer.id,region.trim(),district.trim(),ward.trim(),address_note?.trim()||null,total,price_mode])).rows[0];
+    for(const line of lines){
+      await client.query('INSERT INTO order_items(order_id,product_id,qty,unit_price) VALUES($1,$2,$3,$4)',
+        [order.id,line.product_id,line.qty,line.unit]);
+    }
+    await client.query('COMMIT');
+    res.status(201).json(order);
+  }catch(e){
+    await client.query('ROLLBACK');
+    if(e.statusCode)return res.status(e.statusCode).json({error:e.message});
+    throw e;
+  }finally{client.release()}
+}));
 app.get('/orders',auth(),wrap(async(req,res)=>{
   const u=req.user;let r;
   const base=`SELECT o.*,c.name customer_name,c.phone customer_phone,d.name delivery_name,
