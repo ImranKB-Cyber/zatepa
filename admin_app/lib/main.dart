@@ -58,7 +58,7 @@ class ZatepaAdmin extends StatelessWidget {
       ),
     ),
   ),
-  home: const LoginScreen(),
+  home: const Splash(),
 );
 }
 
@@ -159,21 +159,49 @@ class AdminHome extends StatefulWidget { const AdminHome({super.key}); @override
 class _A extends State<AdminHome> {
   int tab = 0;
   @override Widget build(BuildContext c) {
-    final pages = [const OrdersTab(), const ProductsTab(), const DeliveryTab(), if (Api.isMain) const AdminsTab()];
+    final role = Api.role;
+    late final List<Widget> pages;
+    late final List<NavigationDestination> destinations;
+    if (role == 'sales') {
+      pages = [const OrdersTab()];
+      destinations = [const NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Oda')];
+    } else if (role == 'production') {
+      pages = [const ProductionTab()];
+      destinations = [const NavigationDestination(icon: Icon(Icons.precision_manufacturing), label: 'Production')];
+    } else if (role == 'store') {
+      pages = [const StockTab()];
+      destinations = [const NavigationDestination(icon: Icon(Icons.inventory), label: 'Akiba')];
+    } else {
+      pages = [const OrdersTab(), const ProductsTab(), const DeliveryTab(), if (Api.isMain) const AdminsTab(), const AuditTab()];
+      destinations = [
+        const NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Oda'),
+        const NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Bidhaa'),
+        const NavigationDestination(icon: Icon(Icons.two_wheeler), label: 'Wasambazaji'),
+        if (Api.isMain) const NavigationDestination(icon: Icon(Icons.admin_panel_settings), label: 'Wafanyakazi'),
+        const NavigationDestination(icon: Icon(Icons.history), label: 'Audit'),
+      ];
+    }
+    if (tab >= pages.length) tab = 0;
     return Scaffold(
       appBar: AppBar(title: Text('ZATEPA', style: GoogleFonts.leckerliOne(color: green)), actions: [IconButton(onPressed: () => logout(c), icon: const Icon(Icons.logout))]),
       body: pages[tab],
-      bottomNavigationBar: NavigationBar(selectedIndex: tab, onDestinationSelected: (i) => setState(() => tab = i), destinations: [
-        const NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Order'),
-        const NavigationDestination(icon: Icon(Icons.inventory_2), label: 'Bidhaa'),
-        const NavigationDestination(icon: Icon(Icons.two_wheeler), label: 'Wasambazaji'),
-        if (Api.isMain) const NavigationDestination(icon: Icon(Icons.admin_panel_settings), label: 'Waadmin'),
-      ]));
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: destinations,
+      ));
   }
 }
 
-Future<Map<String, String>?> formDialog(BuildContext c, String title, List<String> fields) {
-  final ctrls = {for (final f in fields) f: TextEditingController()};
+Future<Map<String, String>?> formDialog(
+  BuildContext c,
+  String title,
+  List<String> fields, {
+  Map<String, String> initialValues = const {},
+}) {
+  final ctrls = {
+    for (final f in fields) f: TextEditingController(text: initialValues[f] ?? ''),
+  };
   return showDialog<Map<String, String>>(context: c, builder: (_) => AlertDialog(
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)), title: Text(title),
     content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -249,17 +277,89 @@ class _O extends State<OrdersTab> {
     try { await Api.call('POST', '/orders/assign', {'order_ids': selected.toList(), 'delivery_person_id': pick}); selected.clear(); await load(); }
     catch (e) { if (mounted) toast(context, '$e'); }
   }
+  Future<void> sendToProduction(Map order) async {
+    try {
+      await Api.call('POST', '/orders/${order['id']}/send-to-production');
+      await load();
+      if (mounted) toast(context, 'Order imetumwa Production');
+    } catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  Future<void> editOrder(Map order) async {
+    final orderItems = (order['items'] as List? ?? []).cast<Map>();
+    final f = await formDialog(context, 'Hariri oda', [
+      'Jina la mteja',
+      'Namba ya simu',
+      'Mkoa',
+      'Wilaya',
+      'Kata',
+      'Maelezo ya anwani',
+      'Bidhaa (product_id:qty, product_id:qty)',
+    ], initialValues: {
+      'Jina la mteja': '${order['customer_name'] ?? ''}',
+      'Namba ya simu': '${order['customer_phone'] ?? ''}',
+      'Mkoa': '${order['region'] ?? ''}',
+      'Wilaya': '${order['district'] ?? ''}',
+      'Kata': '${order['ward'] ?? ''}',
+      'Maelezo ya anwani': '${order['address_note'] ?? ''}',
+      'Bidhaa (product_id:qty, product_id:qty)': orderItems
+          .map((item) => '${item['product_id']}:${item['qty']}')
+          .join(', '),
+    });
+    if (f == null) return;
+    final items = <Map<String, dynamic>>[];
+    try {
+      for (final entry in (f['Bidhaa (product_id:qty, product_id:qty)'] ?? '').split(',')) {
+        final parts = entry.trim().split(':');
+        if (parts.length != 2) throw Exception();
+        final qty = int.tryParse(parts[1].trim());
+        if (qty == null || qty < 1) throw Exception();
+        items.add({'product_id': parts[0].trim(), 'qty': qty});
+      }
+    } catch (_) {
+      if (mounted) toast(context, 'Mfano sahihi: product-id:2, product-id:1');
+      return;
+    }
+    if (items.isEmpty) return;
+    try {
+      await Api.call('PUT', '/orders/${order['id']}/admin', {
+        'customer_name': f['Jina la mteja'],
+        'customer_phone': f['Namba ya simu'],
+        'region': f['Mkoa'],
+        'district': f['Wilaya'],
+        'ward': f['Kata'],
+        'address_note': f['Maelezo ya anwani'],
+        'price_mode': order['price_mode'] ?? 'retail',
+        'items': items,
+      });
+      await load();
+      if (mounted) toast(context, 'Oda imehaririwa');
+    } catch (e) { if (mounted) toast(context, '$e'); }
+  }
   @override Widget build(BuildContext c) => orders == null ? const Loader() : Scaffold(
     floatingActionButton: selected.isEmpty
       ? FloatingActionButton.extended(onPressed: createOrder, backgroundColor: green, foregroundColor: Colors.white, icon: const Icon(Icons.add), label: const Text('Order mpya'))
-      : FloatingActionButton.extended(onPressed: assign, backgroundColor: yellow, label: Text('Pangia mtumaji (${selected.length})')),
+      : (Api.role == 'admin' || Api.role == 'super_admin')
+        ? FloatingActionButton.extended(onPressed: assign, backgroundColor: yellow, label: Text('Pangia mtumaji (${selected.length})'))
+        : null,
     body: RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(12), children: [for (final o in orders!) Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ListTile(
-        leading: o['status'] == 'placed' ? Checkbox(value: selected.contains(o['id']), onChanged: (v) => setState(() => v! ? selected.add(o['id']) : selected.remove(o['id']))) : const Icon(Icons.check_circle_outline, color: green),
+        leading: (Api.role == 'admin' || Api.role == 'super_admin') &&
+                ['placed','pending'].contains(o['status']) &&
+                o['production_status'] == null
+            ? Checkbox(value: selected.contains(o['id']), onChanged: (v) => setState(() => v! ? selected.add(o['id']) : selected.remove(o['id'])))
+            : const Icon(Icons.check_circle_outline, color: green),
         title: Text('${o['customer_name'] ?? 'Mteja'} - TSh ${o['total']}'),
         subtitle: Text('${o['ward']}, ${o['district']}\n${(o['items'] ?? []).map((i) => '${i['qty']} x ${i['name']}').join(', ')}\nHali: ${o['status']}${o['delivery_name'] != null ? ' (${o['delivery_name']})' : ''}'),
-        trailing: IconButton(tooltip: 'Shiriki PDF kupitia WhatsApp', icon: const Icon(Icons.picture_as_pdf_outlined), onPressed: () => shareOrder(o)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if ((Api.role == 'sales' || Api.role == 'admin' || Api.role == 'super_admin') &&
+              ['placed','pending'].contains(o['status']) && o['production_status'] == null)
+            IconButton(tooltip: 'Hariri oda', icon: const Icon(Icons.edit_outlined), onPressed: () => editOrder(o)),
+          if ((Api.role == 'sales' || Api.role == 'admin' || Api.role == 'super_admin') &&
+              ['placed','pending'].contains(o['status']) && o['production_status'] == null)
+            IconButton(tooltip: 'Tuma Production', icon: const Icon(Icons.factory_outlined), onPressed: () => sendToProduction(o)),
+          IconButton(tooltip: 'Shiriki PDF kupitia WhatsApp', icon: const Icon(Icons.picture_as_pdf_outlined), onPressed: () => shareOrder(o)),
+        ]),
         isThreeLine: true))])));
 }
 
@@ -387,16 +487,167 @@ class _DT extends State<DeliveryTab> {
         trailing: Chip(label: Text(p['is_free'] ? 'Yuko huru' : 'Yuko kazini'), backgroundColor: p['is_free'] ? green.withOpacity(.15) : yellow.withOpacity(.3), shape: const StadiumBorder())))]));
 }
 
-class AdminsTab extends StatelessWidget {
+class ProductionTab extends StatefulWidget { const ProductionTab({super.key}); @override State<ProductionTab> createState() => _ProductionTab(); }
+class _ProductionTab extends State<ProductionTab> {
+  List? orders;
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try { final r = await Api.call('GET', '/orders'); if (mounted) setState(() => orders = r); }
+    catch (_) { if (mounted) setState(() => orders = []); }
+  }
+  Future<void> setStatus(Map order, String status) async {
+    try {
+      await Api.call('POST', '/orders/${order['id']}/production-status', {'status': status});
+      await load();
+    } catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  Future<void> batchReport(Map order) async {
+    final f = await formDialog(context, 'Ripoti ya batch', ['Idadi iliyozalishwa', 'Maelezo ya batch']);
+    if (f == null) return;
+    final quantity = num.tryParse(f['Idadi iliyozalishwa'] ?? '');
+    if (quantity == null || quantity < 0) return toast(context, 'Idadi si sahihi');
+    try {
+      await Api.call('POST', '/orders/${order['id']}/batch-report', {'quantity': quantity, 'report': f['Maelezo ya batch']});
+      await load();
+    } catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  @override Widget build(BuildContext c) => orders == null ? const Loader() : RefreshIndicator(
+    onRefresh: load,
+    child: ListView(padding: const EdgeInsets.all(12), children: [
+      for (final o in orders!) Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${o['customer_name'] ?? 'Mteja'} - ${o['total']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          Text('Hali: ${o['production_status'] ?? 'pending'}'),
+          const SizedBox(height: 10),
+          Row(children: [
+            DropdownButton<String>(
+              value: ['pending','in_production','ready'].contains(o['production_status']) ? o['production_status'] : 'pending',
+              items: const [
+                DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                DropdownMenuItem(value: 'in_production', child: Text('In Production')),
+                DropdownMenuItem(value: 'ready', child: Text('Ready')),
+              ],
+              onChanged: (v) { if (v != null) setStatus(o, v); },
+            ),
+            const Spacer(),
+            FilledButton.tonal(onPressed: () => batchReport(o), child: const Text('Batch report')),
+          ]),
+        ],
+      ))),
+    ]),
+  );
+}
+
+class StockTab extends StatefulWidget { const StockTab({super.key}); @override State<StockTab> createState() => _StockTab(); }
+class _StockTab extends State<StockTab> {
+  List? stock;
+  List? orders;
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final s = await Api.call('GET', '/stock') as List;
+      final o = await Api.call('GET', '/orders') as List;
+      if (mounted) setState(() { stock = s; orders = o; });
+    } catch (_) { if (mounted) setState(() { stock = []; orders = []; }); }
+  }
+  Future<void> movement(Map product) async {
+    final f = await formDialog(context, 'Badilisha akiba', ['Aina (in/out/adjustment)', 'Kiasi', 'Sababu']);
+    if (f == null) return;
+    final quantity = num.tryParse(f['Kiasi'] ?? '');
+    final type = f['Aina (in/out/adjustment)'];
+    if (quantity == null || !['in','out','adjustment'].contains(type)) return toast(context, 'Taarifa za stock si sahihi');
+    try {
+      await Api.call('POST', '/stock/${product['id']}/movement', {'quantity': quantity, 'movement_type': type, 'reason': f['Sababu']});
+      await load();
+    } catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  Future<void> dispatch(Map order) async {
+    try { await Api.call('POST', '/orders/${order['id']}/dispatched'); await load(); }
+    catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  @override Widget build(BuildContext c) => stock == null ? const Loader() : RefreshIndicator(
+    onRefresh: load,
+    child: ListView(padding: const EdgeInsets.all(12), children: [
+      const Text('Akiba', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+      for (final p in stock!) Card(child: ListTile(
+        title: Text(p['name']), subtitle: Text('Stock: ${p['quantity']}'),
+        trailing: FilledButton.tonal(onPressed: () => movement(p), child: const Text('Hariri')),
+      )),
+      const SizedBox(height: 18),
+      const Text('Oda ready', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+      for (final o in (orders ?? []).where((o) => o['production_status'] == 'ready' && o['status'] != 'dispatched'))
+        Card(child: ListTile(
+          title: Text('${o['customer_name']} - ${o['total']}'),
+          trailing: FilledButton(onPressed: () => dispatch(o), child: const Text('Dispatched')),
+        )),
+    ]),
+  );
+}
+
+class AuditTab extends StatefulWidget { const AuditTab({super.key}); @override State<AuditTab> createState() => _AuditTab(); }
+class _AuditTab extends State<AuditTab> {
+  List? logs;
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try { final r = await Api.call('GET', '/audit-log') as List; if (mounted) setState(() => logs = r); }
+    catch (_) { if (mounted) setState(() => logs = []); }
+  }
+  @override Widget build(BuildContext c) => logs == null ? const Loader() : RefreshIndicator(
+    onRefresh: load,
+    child: ListView(padding: const EdgeInsets.all(12), children: [
+      for (final l in logs!) Card(child: ListTile(
+        title: Text('${l['action']} - ${l['entity_type']}'),
+        subtitle: Text('${l['actor_name'] ?? l['actor_id'] ?? '-'} (${l['actor_role'] ?? '-'}) | ${l['created_at'] ?? ''}\n${l['details'] ?? ''}'),
+      )),
+    ]),
+  );
+}
+
+class AdminsTab extends StatefulWidget {
   const AdminsTab({super.key});
-  @override Widget build(BuildContext c) => Center(child: Padding(padding: const EdgeInsets.all(28), child: ElevatedButton(
-    onPressed: () async {
-      final f = await formDialog(c, 'Admin mpya', ['Jina', 'Barua pepe', 'Nenosiri', 'Mkoa', 'Wilaya (tenganisha kwa koma)']);
-      if (f == null) return;
-      try {
-        await Api.call('POST', '/admins', {'name': f['Jina'], 'email': f['Barua pepe'], 'password': f['Nenosiri'], 'region': f['Mkoa'],
-          'districts': f['Wilaya (tenganisha kwa koma)']!.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList()});
-        if (c.mounted) toast(c, 'Admin amesajiliwa');
-      } catch (e) { if (c.mounted) toast(c, '$e'); }
-    }, child: const Text('Sajili admin mpya'))));
+  @override State<AdminsTab> createState() => _AdminsTab();
+}
+class _AdminsTab extends State<AdminsTab> {
+  List? admins;
+  @override void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try { final r = await Api.call('GET', '/admins') as List; if (mounted) setState(() => admins = r); }
+    catch (_) { if (mounted) setState(() => admins = []); }
+  }
+  Future<void> register() async {
+    final f = await formDialog(context, 'Mfanyakazi mpya', ['Jina', 'Barua pepe', 'Nenosiri', 'Mkoa', 'Wilaya (tenganisha kwa koma)', 'Role (sales/production/store/admin/super_admin)']);
+    if (f == null) return;
+    try {
+      await Api.call('POST', '/admins', {'name': f['Jina'], 'email': f['Barua pepe'], 'password': f['Nenosiri'], 'region': f['Mkoa'],
+        'districts': f['Wilaya (tenganisha kwa koma)']!.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
+        'role': f['Role (sales/production/store/admin/super_admin)']});
+      await load();
+      if (mounted) toast(context, 'Mfanyakazi amesajiliwa');
+    } catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  Future<void> changeRole(Map user, String role) async {
+    try { await Api.call('PUT', '/admins/${user['id']}/role', {'role': role}); await load(); }
+    catch (e) { if (mounted) toast(context, '$e'); }
+  }
+  @override Widget build(BuildContext c) => admins == null ? const Loader() : Scaffold(
+    floatingActionButton: FloatingActionButton.extended(onPressed: register, icon: const Icon(Icons.person_add), label: const Text('Sajili mfanyakazi')),
+    body: RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(12), children: [
+      for (final u in admins!) Card(child: ListTile(
+        title: Text(u['name']),
+        subtitle: Text(u['email']),
+        trailing: DropdownButton<String>(
+          value: ['sales','production','store','admin','super_admin'].contains(u['role']) ? u['role'] : 'admin',
+          items: const [
+            DropdownMenuItem(value: 'sales', child: Text('Sales')),
+            DropdownMenuItem(value: 'production', child: Text('Production')),
+            DropdownMenuItem(value: 'store', child: Text('Store')),
+            DropdownMenuItem(value: 'admin', child: Text('Admin')),
+            DropdownMenuItem(value: 'super_admin', child: Text('Super Admin')),
+          ],
+          onChanged: (role) { if (role != null) changeRole(u, role); },
+        ),
+      )),
+    ])),
+  );
 }

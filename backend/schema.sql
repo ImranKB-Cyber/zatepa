@@ -4,6 +4,10 @@ CREATE TABLE IF NOT EXISTS admins (
   name TEXT NOT NULL, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
   is_main BOOLEAN DEFAULT FALSE, region TEXT, districts TEXT[] DEFAULT '{}',
   fcm_token TEXT, created_at TIMESTAMPTZ DEFAULT now());
+ALTER TABLE admins ADD COLUMN IF NOT EXISTS role TEXT;
+UPDATE admins SET role=CASE WHEN is_main THEN 'super_admin' ELSE 'admin' END WHERE role IS NULL;
+ALTER TABLE admins ALTER COLUMN role SET DEFAULT 'admin';
+
 CREATE TABLE IF NOT EXISTS delivery_people (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL, phone TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
@@ -49,3 +53,41 @@ CREATE TABLE IF NOT EXISTS service_info (  -- admin-controlled content for the U
   id SERIAL PRIMARY KEY, title TEXT, content TEXT);
 CREATE TABLE IF NOT EXISTS onboarding_steps ( -- admin-controlled onboarding
   id SERIAL PRIMARY KEY, position INT, title TEXT, body TEXT);
+
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS production_status TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS batch_report TEXT;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS produced_quantity NUMERIC;
+
+CREATE TABLE IF NOT EXISTS stock (
+  product_id UUID PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+  quantity NUMERIC NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  updated_at TIMESTAMPTZ DEFAULT now());
+
+CREATE TABLE IF NOT EXISTS stock_movements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id UUID REFERENCES products(id) ON DELETE CASCADE,
+  quantity NUMERIC NOT NULL,
+  movement_type TEXT NOT NULL,
+  reason TEXT,
+  actor_id UUID,
+  actor_role TEXT,
+  created_at TIMESTAMPTZ DEFAULT now());
+
+CREATE TABLE IF NOT EXISTS batch_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id UUID REFERENCES orders(id) ON DELETE CASCADE,
+  quantity NUMERIC NOT NULL CHECK (quantity >= 0),
+  report TEXT,
+  actor_id UUID,
+  actor_role TEXT,
+  created_at TIMESTAMPTZ DEFAULT now());
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id UUID,
+  actor_role TEXT,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  details JSONB,
+  created_at TIMESTAMPTZ DEFAULT now());
